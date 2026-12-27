@@ -26,12 +26,37 @@ class BaseTBHTask(BaseTask):
     坐标以参考分辨率 1940x1784 标定（见 tbh_detect），实际帧按比例换算。
     """
 
-    # 存仓后 FULL 仍在时置 True，交给 AutoSynthTask 接力
+    # 存仓后 FULL 仍在时置 True，交给 AutoSynthTask 接力（有材料仓库：存仓 -> 合成）
     _synth_pending = False
+    # 合成后 FULL 仍在时置 True，交给 AutoStashTask 接力（只有普通仓库：合成 -> 存仓）
+    _stash_pending = False
+    # 宝箱区最近一次检测结果：自动开宝箱开着时由它写入，存仓/合成只读不抓帧
+    _chest_state = None
+    _chest_state_ts = 0.0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._full_tmpl = None
+
+    def set_status(self, key, value):
+        """仅当状态值变化时才写入 info 并打日志，避免每轮检测都刷 info_set。"""
+        if self.info_get(key) != value:
+            self.info_set(key, value)
+
+    def has_material_depot(self):
+        """是否已购 DLC、有材料仓库。
+
+        读 AutoStashTask 的 `has_material_depot` 配置（默认 True）；找不到任务时按有材料仓库处理。
+        有材料仓库：先存材料仓库 -> 合成；只有普通仓库：先合成 -> 存普通仓库。
+        """
+        try:
+            from src.tasks.AutoStashTask import AutoStashTask
+            task = self.get_task_by_class(AutoStashTask)
+            if task is not None:
+                return bool(task.config.get("has_material_depot", True))
+        except Exception:
+            pass
+        return True
 
     # ---------- 截图 / 检测 ----------
     def _template(self):
@@ -62,6 +87,41 @@ class BaseTBHTask(BaseTask):
         if rgb is None:
             rgb = self.grab_rgb(refresh=refresh)
         return td.detect_chest(rgb, self._template())
+
+    def publish_chest_state(self, state):
+        """记录最近一次宝箱区检测结果，供其它任务读取（不抓帧）。"""
+        BaseTBHTask._chest_state = state
+        BaseTBHTask._chest_state_ts = time.time()
+
+    _chest_enabled_cache = (0.0, False)
+
+    def _chest_task_enabled(self):
+        """自动开宝箱任务是否启用（2 秒缓存，避免每秒都查任务表刷 debug 日志）。"""
+        now = time.time()
+        ts, val = BaseTBHTask._chest_enabled_cache
+        if now - ts < 2.0:
+            return val
+        try:
+            from src.tasks.AutoChestTask import AutoChestTask
+            task = self.get_task_by_class(AutoChestTask)
+            val = bool(task is not None and task.enabled)
+        except Exception:
+            val = False
+        BaseTBHTask._chest_enabled_cache = (now, val)
+        return val
+
+    def get_chest_state(self):
+        """取宝箱区状态。
+
+        自动开宝箱开着：只读它写入的共享检测结果，不自己抓帧（它还没检测过则返回 None）。
+        自动开宝箱没开：自己抓帧检测，保证三个任务各自可独立工作。
+        """
+        if self._chest_task_enabled():
+            return BaseTBHTask._chest_state
+        rgb = self.grab_rgb()
+        state, _info = self.detect_state(rgb)
+        self.publish_chest_state(state)
+        return state
 
     def _shape(self):
         try:
@@ -237,36 +297,119 @@ class BaseTBHTask(BaseTask):
         return self._open_cube() is not None
 
     # ---------- 存仓流程 ----------
+    def _open_depot_panel(self):
+        """确保 TAB 菜单和仓库面板开着；成功返回当前帧，失败返回 None。需在前台会话内调用。"""
+        rgb = self.grab_rgb()
+        if rgb is None:
+            return None
+        if not td.menu_on(rgb):
+            self.tap_tab()
+            self.sleep(0.5)
+            rgb = self.grab_rgb()
+        if not td.menu_on(rgb):
+            self.log_warning("存仓：TAB 后菜单没打开")
+            return None
+        if td.depot_on(rgb):
+            return rgb
+        for attempt in (1, 2):
+            self.click_ref(*td.MENU_DEPOT_BTN, after_sleep=0.8)
+            rgb = self.grab_rgb()
+            if td.depot_on(rgb):
+                return rgb
+            self.log_warning(f"存仓：点仓库按钮后仓库面板没打开（第{attempt}次）")
+        self.log_warning("存仓：仓库面板打开失败")
+        return None
+
     def do_stash_flow(self):
-        """TAB 开菜单 -> 点仓库 -> 点一次「仓库 < 背包」-> TAB 关菜单。"""
+        """TAB 开菜单 -> 点仓库 -> 确保停在材料仓库页 -> 点一次材料仓库的「仓库 < 背包」-> TAB 关菜单。
+
+        材料仓库是游戏 DLC 购买的内容（非本体自带）。仓库面板会记住上次停留的页签：
+        如果停在普通仓库数字页（或玩家/其他流程刚点过数字页签），必须先点左上的材料仓库图标切回去，
+        否则「仓库<背包」会把背包里的装备一起倒进普通仓库，FULL 直接解除、合成永远轮不到。
+        未购 DLC 只有普通仓库（最多 2 页），走 do_normal_stash_flow。
+        """
         with self.foreground_session() as fg:
             if not fg:
                 self.log_warning("存仓：拉不到 TBH 前台")
                 return False
             try:
-                rgb = self.grab_rgb()
+                rgb = self._open_depot_panel()
                 if rgb is None:
                     return False
-                if not td.menu_on(rgb):
-                    self.tap_tab()
-                    self.sleep(0.5)
+                if not td.depot_material_selected(rgb):
+                    self.log_info(
+                        f"存仓：仓库面板当前停在普通仓库第 {td.depot_selected_page(rgb)} 页，先点材料仓库图标切回"
+                    )
+                    self.click_ref(*td.DEPOT_MATERIAL_TAB, after_sleep=0.7)
                     rgb = self.grab_rgb()
-                if not td.menu_on(rgb):
-                    self.log_warning("存仓：TAB 后菜单没打开")
-                    return False
-                if not td.depot_on(rgb):
-                    self.click_ref(*td.MENU_DEPOT_BTN, after_sleep=0.8)
-                    rgb = self.grab_rgb()
-                    if not td.depot_on(rgb):
-                        self.log_warning("存仓：点仓库按钮后仓库面板没打开，重试一次")
-                        self.click_ref(*td.MENU_DEPOT_BTN, after_sleep=0.8)
-                        rgb = self.grab_rgb()
-                        if not td.depot_on(rgb):
-                            self.log_warning("存仓：仓库面板打开失败")
-                            return False
+                    if not td.depot_material_selected(rgb):
+                        self.log_warning(
+                            "存仓：点材料仓库图标后仍没切到材料仓库页，放弃本次存仓（避免误存普通仓库）"
+                        )
+                        return False
                 self.click_ref(*td.DEPOT_STASH_BTN, after_sleep=0.8)
-                self.log_info("存仓：已点「仓库<背包」（一次自动归入各分类页）")
+                self.log_info("存仓：已点材料仓库「仓库<背包」（DLC 材料仓库，一次自动归入各分类页）")
                 return True
+            finally:
+                try:
+                    if td.menu_on(self.grab_rgb()):
+                        self.tap_tab()
+                        self.sleep(0.3)
+                except Exception:
+                    pass
+
+    def do_normal_stash_flow(self, max_pages=0):
+        """只有普通仓库（未购 DLC）时的存仓：逐页点数字页签 ->「仓库<背包」。
+
+        - 页数按页签自动检测（不买 DLC 最多 2 页；买 DLC 实测 5 页），max_pages>0 时限制上限；
+        - 已满（49/49）的页跳过；
+        - 仓库面板打开时宝箱区被遮住看不到 FULL，所以中途不判满仓，逐页存完再由调用方检测。
+        返回实际点过「仓库<背包」的页数；-1 表示流程没跑起来。
+        """
+        pages_cap = td.DEPOT_TAB_MAX_PAGES
+        try:
+            configured = int(max_pages or 0)
+        except Exception:
+            configured = 0
+        if configured > 0:
+            pages_cap = max(1, min(td.DEPOT_TAB_MAX_PAGES, configured))
+
+        stashed_pages = 0
+        with self.foreground_session() as fg:
+            if not fg:
+                self.log_warning("存仓：拉不到 TBH 前台")
+                return -1
+            try:
+                rgb = self._open_depot_panel()
+                if rgb is None:
+                    return -1
+                pages = td.depot_normal_pages(rgb, max_pages=pages_cap)
+                if pages <= 0:
+                    self.log_warning("存仓：普通仓库数字页签一个都没认出来，放弃")
+                    return -1
+                total_cells = td.depot_page_cells()
+                for idx in range(1, pages + 1):
+                    if not td.depot_tab_selected(rgb, idx):
+                        self.click_ref(*td.depot_tab_point(idx), after_sleep=0.55)
+                        rgb = self.grab_rgb()
+                        if not td.depot_tab_selected(rgb, idx):
+                            self.log_warning(f"存仓：点普通仓库第 {idx} 页页签后没切过去，跳过")
+                            continue
+                    filled = td.depot_page_filled_cells(rgb)
+                    if filled >= total_cells:
+                        self.log_info(f"存仓：普通仓库第 {idx}/{pages} 页已满（{filled}/{total_cells}），跳过")
+                        continue
+                    self.click_ref(*td.DEPOT_STASH_BTN, after_sleep=0.8)
+                    stashed_pages += 1
+                    rgb = self.grab_rgb()
+                    filled2 = td.depot_page_filled_cells(rgb)
+                    self.log_info(
+                        f"存仓：普通仓库第 {idx}/{pages} 页已点「仓库<背包」"
+                        f"（{filled}/{total_cells} -> {filled2}/{total_cells}）"
+                    )
+                if stashed_pages == 0:
+                    self.log_warning("存仓：普通仓库所有页都满了或没切对页，没有存入")
+                return stashed_pages
             finally:
                 try:
                     if td.menu_on(self.grab_rgb()):

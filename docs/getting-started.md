@@ -1,12 +1,12 @@
 # 快速开始
 
-## 1. 从模板创建仓库
+## 1. 获取仓库
 
-点击 GitHub 上的 [Use this template](https://github.com/YOUR_GITHUB_USER/tbh-auto/generate)，创建自己的 repository，然后 clone：
+clone 本项目：
 
 ```bash
-git clone https://github.com/<你的 GitHub 用户名>/<你的仓库名>.git
-cd <你的仓库名>
+git clone https://github.com/jack91040/ok-TBH.git
+cd ok-TBH
 ```
 
 clone 完成后，可以选择以下任一方式初始化项目：

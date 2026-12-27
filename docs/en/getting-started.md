@@ -1,12 +1,12 @@
 # Quick Start
 
-## 1. Create a Repository From the Template
+## 1. Get the Repository
 
-Click [Use this template](https://github.com/YOUR_GITHUB_USER/tbh-auto/generate) on GitHub, create your repository, and clone it:
+Clone this project:
 
 ```bash
-git clone https://github.com/<your-github-name>/<your-repository>.git
-cd <your-repository>
+git clone https://github.com/jack91040/ok-TBH.git
+cd ok-TBH
 ```
 
 Choose either initialization path:

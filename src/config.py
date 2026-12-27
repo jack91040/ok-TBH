@@ -45,11 +45,11 @@ config = {
     },
     'start_timeout': 120,
     # 不设 supported_resolution：窗口不是 16:9（实测 1940x1784），坐标按帧尺寸比例换算
-    'links': {  # TODO: GitHub 仓库确定后替换 YOUR_GITHUB_USER
+    'links': {  # TODO: GitHub 仓库确定后替换 jack91040
         'default': {
-            'github': 'https://github.com/YOUR_GITHUB_USER/tbh-auto',
-            'share': 'https://github.com/YOUR_GITHUB_USER/tbh-auto',
-            'faq': 'https://github.com/YOUR_GITHUB_USER/tbh-auto',
+            'github': 'https://github.com/jack91040/ok-TBH',
+            'share': 'https://github.com/jack91040/ok-TBH',
+            'faq': 'https://github.com/jack91040/ok-TBH',
         }
     },
     'screenshots_folder': "screenshots",
@@ -62,9 +62,7 @@ config = {
     },
     'version': version,
     'my_app': ['src.globals', 'Globals'],
-    'onetime_tasks': [
-        ["ok", "DiagnosisTask"],
-    ],
+    'onetime_tasks': [],  # 不注册 ok-script 自带的 DiagnosisTask（它依赖 ocr 配置，本项目不用 OCR）
     'trigger_tasks': [
         ["src.tasks.AutoChestTask", "AutoChestTask"],
         ["src.tasks.AutoStashTask", "AutoStashTask"],

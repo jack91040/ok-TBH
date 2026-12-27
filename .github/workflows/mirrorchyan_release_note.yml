@@ -12,16 +12,19 @@ on:
 jobs:
   mirrorchyan:
     runs-on: macos-latest
-    if: ${{ github.repository_owner == 'YOUR_GITHUB_USER' }}
+    if: ${{ github.repository_owner == 'jack91040' }}
+    env:
+      MIRRORCHYAN_UPLOAD_TOKEN: ${{ secrets.MirrorChyanUploadToken }}
 
     steps:
       - id: uploading
+        if: ${{ env.MIRRORCHYAN_UPLOAD_TOKEN != '' }}
         uses: MirrorChyan/release-note-action@v1
         with:
           mirrorchyan_rid: tbh-auto
           version_name: ${{ inputs.tag }}
 
-          owner: YOUR_GITHUB_USER
-          repo: tbh-auto
+          owner: jack91040
+          repo: ok-TBH
           github_token: ${{ secrets.GITHUB_TOKEN }}
           upload_token: ${{ secrets.MirrorChyanUploadToken }}

@@ -15,7 +15,9 @@ on:
 jobs:
   mirrorchyan:
     runs-on: ubuntu-latest
-    if: ${{ github.repository_owner == 'YOUR_GITHUB_USER' }}
+    if: ${{ github.repository_owner == 'jack91040' }}
+    env:
+      MIRRORCHYAN_UPLOAD_TOKEN: ${{ secrets.MirrorChyanUploadToken }}
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +34,7 @@ jobs:
 
     steps:
       - uses: MirrorChyan/uploading-action@v1
-        if: inputs.artifact == 'both' || inputs.artifact == matrix.artifact
+        if: ${{ (inputs.artifact == 'both' || inputs.artifact == matrix.artifact) && env.MIRRORCHYAN_UPLOAD_TOKEN != '' }}
         with:
           filetype: latest-release
           filename: ${{ matrix.filename }}
@@ -42,7 +44,7 @@ jobs:
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
 
-          owner: YOUR_GITHUB_USER
-          repo: tbh-auto
+          owner: jack91040
+          repo: ok-TBH
           github_token: ${{ secrets.GITHUB_TOKEN }}
           upload_token: ${{ secrets.MirrorChyanUploadToken }}

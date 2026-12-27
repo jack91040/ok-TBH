@@ -13,6 +13,8 @@ jobs:
 
     env:
       PYTHONIOENCODING: 'UTF-8'
+      # 未配置 Mirror酱 token 时跳过触发上传（Mirror workflow 内也有同样守卫）
+      MIRRORCHYAN_UPLOAD_TOKEN: ${{ secrets.MirrorChyanUploadToken }}
 
     strategy:
       matrix:
@@ -24,8 +26,8 @@ jobs:
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
           git config --global core.autocrlf false
           git config --global core.eol lf
-          git config --global user.email "YOUR_GITHUB_USER@users.noreply.github.com"
-          git config --global user.name "YOUR_GITHUB_USER"
+          git config --global user.email "jack91040@users.noreply.github.com"
+          git config --global user.name "jack91040"
           echo "action_state=yellow" >> $env:GITHUB_ENV
           echo "${{ env.action_state }}"
 
@@ -65,8 +67,8 @@ jobs:
       #   uses: ok-oldking/partial-sync-repo@master
       #   with:
       #     repos: |
-      #       https://cnb:${{ secrets.CNB_TOKEN }}@cnb.cool/YOUR_CNB_USER/tbh-auto.git
-      #       https://YOUR_GITHUB_USER:${{ secrets.OK_GH }}@github.com/YOUR_GITHUB_USER/tbh-auto-update.git
+      #       https://cnb:${{ secrets.CNB_TOKEN }}@cnb.cool/jack91040/ok-TBH.git
+      #       https://jack91040:${{ secrets.OK_GH }}@github.com/jack91040/ok-TBH-update.git
       #     sync_list: 'deploy.txt'
       #     tag: ${{ github.ref_name }}
       #     gitignore_file: '.update_repo_gitignore'
@@ -100,10 +102,10 @@ jobs:
             ###  更新日志 ${{ steps.sync.outputs.start_tag }} -> ${{ steps.sync.outputs.end_tag }}:
               ${{ steps.sync.outputs.changes_with_asterisk }}          
             ### 下载包说明
-              * [China HTTP 安装包](https://github.com/YOUR_GITHUB_USER/tbh-auto/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}-http-update.exe) 使用 Mirror酱或 GitHub ZIP 更新，无需 Git 和 pip。
-              * [Global HTTP installer](https://github.com/YOUR_GITHUB_USER/tbh-auto/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}-http-update.exe) uses GitHub ZIP updates without Git or pip.
-              * [tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe](https://github.com/YOUR_GITHUB_USER/tbh-auto/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe) 完整安装包, 更新使用阿里云+腾讯CNB.
-              * [tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe](https://github.com/YOUR_GITHUB_USER/tbh-auto/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe) full package with dependencies, using GitHub and PyPi as update source
+              * [China HTTP 安装包](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}-http-update.exe) 使用 Mirror酱或 GitHub ZIP 更新，无需 Git 和 pip。
+              * [Global HTTP installer](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}-http-update.exe) uses GitHub ZIP updates without Git or pip.
+              * [tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe) 完整安装包, 更新使用阿里云+腾讯CNB.
+              * [tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe) full package with dependencies, using GitHub and PyPi as update source
               * tbh-auto-win32-China/Global-full-${{ github.ref_name }}.zip 便携包 / portable archive
                 * 解压后运行 tbh-auto.exe 或 tbh-auto.cmd，运行 tbh-auto-updater.cmd 增量更新。旧版升级后先运行一次 tbh-auto.cmd 即可添加 EXE。
                 * Extract the ZIP and run tbh-auto.exe or tbh-auto.cmd. Use tbh-auto-updater.cmd to update. After upgrading a CMD-only copy, run tbh-auto.cmd once to add the EXE.
@@ -115,7 +117,7 @@ jobs:
           files: pyappify_dist/*
 
       - name: Trigger MirrorChyanUploading
-        if: startsWith(github.ref, 'refs/tags/')
+        if: ${{ startsWith(github.ref, 'refs/tags/') && env.MIRRORCHYAN_UPLOAD_TOKEN != '' }}
         shell: bash
         run: |
           artifact=zip

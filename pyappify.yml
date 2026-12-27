@@ -3,7 +3,8 @@ uac: true
 icon: "icons/icon.png"
 profiles:
   - name: "China"
-    git_url: "https://cnb.cool/YOUR_CNB_USER/tbh-auto.git"
+    # TODO: CNB 仓库建好后换成 https://cnb.cool/<CNB用户名>/ok-TBH.git；当前先指向 GitHub 源码仓库
+    git_url: "https://github.com/jack91040/ok-TBH.git"
     admin: true
     main_script: "main.py"
     requires_python: "3.12"
@@ -17,15 +18,15 @@ profiles:
           rid: "tbh-auto"
           # Omit os and arch for ZIP updates. win/x64 serves the setup EXE.
         - type: github
-          repo: "YOUR_GITHUB_USER/tbh-auto"
+          repo: "jack91040/ok-TBH"
     # PYTHONPATH: "your/default/path" # Optional, will be "" if missing
 
   - name: "Global"
-    git_url: "https://github.com/YOUR_GITHUB_USER/tbh-auto.git"
+    git_url: "https://github.com/jack91040/ok-TBH.git"
     main_script: "main.py"
     requirements: "requirements.txt"
     pip_args: "--no-deps"
     update: # update packages from GitHub releases
       sources:
         - type: github
-          repo: "YOUR_GITHUB_USER/tbh-auto"
+          repo: "jack91040/ok-TBH"

@@ -1,7 +1,7 @@
 site_name: tbh-auto
 site_description: Taskbar Hero (TBH) automation tool based on ok-script: auto chest, auto stash, auto synth.
-repo_name: YOUR_GITHUB_USER/tbh-auto
-repo_url: https://github.com/YOUR_GITHUB_USER/tbh-auto
+repo_name: jack91040/ok-TBH
+repo_url: https://github.com/jack91040/ok-TBH
 edit_uri: edit/master/docs/
 
 docs_dir: docs

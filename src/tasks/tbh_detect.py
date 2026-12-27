@@ -34,6 +34,26 @@ PANEL_NONBLACK_MIN = 0.30
 MENU_DEPOT_BTN = (705, 1290)
 DEPOT_STASH_BTN = (415, 1305)
 
+# 仓库面板左侧：最左是材料仓库图标（DLC），右边是普通仓库的数字页签 1..5
+DEPOT_MATERIAL_TAB = (73, 613)   # 绿色材料仓库图标中心（实测 bbox 42..105 x 596..631）
+DEPOT_TAB_X0 = 145        # 数字页签 1 的中心 x
+DEPOT_TAB_DX = 72         # 相邻页签间距
+DEPOT_TAB_Y = 620
+DEPOT_TAB_HALF_W = 34
+DEPOT_TAB_HALF_H = 40
+DEPOT_TAB_MAX_PAGES = 5
+DEPOT_TAB_PRESENT_RATIO = 0.08   # 页签存在：橙色占比实测 ~0.18，不存在 ~0
+DEPOT_TAB_SELECTED_RATIO = 0.55  # 选中高亮：橙色占比实测 ~0.74，其他页签最高 ~0.52（残留高亮）
+
+# 普通仓库每页 7x7 格网格（参考坐标：首格左上 46,673，格宽 80）
+DEPOT_GRID_X0 = 46
+DEPOT_GRID_Y0 = 673
+DEPOT_CELL_SIZE = 80
+DEPOT_GRID_COLS = 7
+DEPOT_GRID_ROWS = 7
+DEPOT_CELL_PAD = 6
+DEPOT_CELL_FILL_MIN = 0.08
+
 MENU_CUBE_BTN = (985, 1290)
 CUBE_AUTOFILL_BTN = (1490, 1062)
 CUBE_CLEAR_BTN = (1468, 962)
@@ -250,3 +270,91 @@ def cube_merge_ready(rgb):
 def cube_merge_done(rgb):
     """合成已出结果：按钮变灰 且 九宫格从 9 件变少（正常剩 1 件）。"""
     return (not cube_merge_ready(rgb)) and cube_filled_cells(rgb) < 9
+
+
+# ---------- 普通仓库（数字页签 + 7x7 格） ----------
+def depot_tab_point(index):
+    """普通仓库数字页签 index(1..5) 的参考中心坐标。"""
+    return DEPOT_TAB_X0 + DEPOT_TAB_DX * (index - 1), DEPOT_TAB_Y
+
+
+def _depot_tab_orange_ratio(rgb, index):
+    """页签 index 区域内橙色像素占比。选中页签是亮橙底（高），未选是深棕框（低），无页签接近 0。"""
+    if rgb is None:
+        return 0.0
+    sx, sy = scale_factors(rgb.shape)
+    cx = DEPOT_TAB_X0 + DEPOT_TAB_DX * (index - 1)
+    x0 = max(0, int(round((cx - DEPOT_TAB_HALF_W) * sx)))
+    x1 = int(round((cx + DEPOT_TAB_HALF_W) * sx))
+    y0 = max(0, int(round((DEPOT_TAB_Y - DEPOT_TAB_HALF_H) * sy)))
+    y1 = int(round((DEPOT_TAB_Y + DEPOT_TAB_HALF_H) * sy))
+    reg = rgb[y0:y1, x0:x1].astype(np.int16)
+    if reg.size == 0:
+        return 0.0
+    r = reg[:, :, 0]
+    b = reg[:, :, 2]
+    orange = (r > 90) & (r > b + 40)
+    return float(orange.mean())
+
+
+def depot_normal_pages(rgb, max_pages=DEPOT_TAB_MAX_PAGES):
+    """普通仓库可用的数字页签数量（1..max_pages 顺序数，遇到不存在的页签就停）。
+
+    不买 DLC 的账号只有 1~2 页；买了 DLC 的实测 5 页。
+    """
+    n = 0
+    for i in range(1, max_pages + 1):
+        if _depot_tab_orange_ratio(rgb, i) < DEPOT_TAB_PRESENT_RATIO:
+            break
+        n += 1
+    return n
+
+
+def depot_selected_page(rgb, max_pages=DEPOT_TAB_MAX_PAGES):
+    """当前选中的普通仓库数字页签（1..max_pages）；没选中数字页签（如停在材料仓库）返回 0。"""
+    if rgb is None:
+        return 0
+    best_ratio, best_idx = 0.0, 0
+    for i in range(1, max_pages + 1):
+        ratio = _depot_tab_orange_ratio(rgb, i)
+        if ratio > best_ratio:
+            best_ratio, best_idx = ratio, i
+    if best_ratio < DEPOT_TAB_SELECTED_RATIO:
+        return 0
+    return best_idx
+
+
+def depot_tab_selected(rgb, index):
+    """普通仓库当前是否选中了数字页签 index。"""
+    return depot_selected_page(rgb) == index
+
+
+def depot_material_selected(rgb):
+    """仓库面板当前是否停在材料仓库（DLC）页：没有任何普通仓库数字页签被高亮选中。"""
+    return depot_selected_page(rgb) == 0
+
+
+def depot_page_filled_cells(rgb):
+    """普通仓库当前页 7x7 格里已占用的格子数（0~49）。"""
+    if rgb is None:
+        return 0
+    sx, sy = scale_factors(rgb.shape)
+    n = 0
+    for j in range(DEPOT_GRID_ROWS):
+        for i in range(DEPOT_GRID_COLS):
+            x0 = DEPOT_GRID_X0 + i * DEPOT_CELL_SIZE + DEPOT_CELL_PAD
+            y0 = DEPOT_GRID_Y0 + j * DEPOT_CELL_SIZE + DEPOT_CELL_PAD
+            x1 = x0 + DEPOT_CELL_SIZE - 2 * DEPOT_CELL_PAD
+            y1 = y0 + DEPOT_CELL_SIZE - 2 * DEPOT_CELL_PAD
+            px0, py0 = int(round(x0 * sx)), int(round(y0 * sy))
+            px1, py1 = int(round(x1 * sx)), int(round(y1 * sy))
+            reg = rgb[py0:py1, px0:px1]
+            if reg.size == 0:
+                continue
+            if float((reg.max(axis=2) > 100).mean()) >= DEPOT_CELL_FILL_MIN:
+                n += 1
+    return n
+
+
+def depot_page_cells():
+    return DEPOT_GRID_COLS * DEPOT_GRID_ROWS

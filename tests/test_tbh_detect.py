@@ -72,5 +72,45 @@ class TestCubeDetect(unittest.TestCase):
         self.assertTrue(td.menu_on(self.filled))
 
 
+class TestDepotDetect(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.material = load_rgb("depot_material.png")
+        cls.p1 = load_rgb("depot_page1.png")
+        cls.p2 = load_rgb("depot_page2.png")
+        cls.p3 = load_rgb("depot_page3.png")
+
+    def test_normal_pages(self):
+        # 本号有 DLC，实测 5 个数字页签
+        for img in (self.material, self.p1, self.p2, self.p3):
+            self.assertEqual(td.depot_normal_pages(img), 5)
+
+    def test_selected_page(self):
+        self.assertEqual(td.depot_selected_page(self.material), 0)  # 停在材料仓库（DLC）
+        self.assertEqual(td.depot_selected_page(self.p1), 1)
+        self.assertEqual(td.depot_selected_page(self.p2), 2)
+        self.assertEqual(td.depot_selected_page(self.p3), 3)
+        self.assertTrue(td.depot_tab_selected(self.p2, 2))
+        self.assertFalse(td.depot_tab_selected(self.p2, 3))
+        self.assertTrue(td.depot_material_selected(self.material))
+        self.assertFalse(td.depot_material_selected(self.p1))
+
+    def test_filled_cells(self):
+        self.assertEqual(td.depot_page_filled_cells(self.p1), 3)
+        self.assertEqual(td.depot_page_filled_cells(self.p2), 0)
+        self.assertEqual(td.depot_page_filled_cells(self.p3), 0)
+        self.assertEqual(td.depot_page_cells(), 49)
+
+    def test_tab_points(self):
+        self.assertEqual(td.depot_tab_point(1), (145, 620))
+        self.assertEqual(td.depot_tab_point(5), (433, 620))
+
+    def test_scaled(self):
+        small = cv2.resize(self.p1, (970, 892))
+        self.assertEqual(td.depot_normal_pages(small), 5)
+        self.assertEqual(td.depot_selected_page(small), 1)
+        self.assertEqual(td.depot_page_filled_cells(small), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

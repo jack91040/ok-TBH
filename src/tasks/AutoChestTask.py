@@ -14,21 +14,23 @@ class AutoChestTask(BaseTBHTask, TriggerTask):
         self.name = "自动开宝箱"
         self.description = "检测棕色宝箱并切前台按 Space 开启；棕色宝箱变成 INVEN FULL 时交给存仓/合成任务处理。"
         self.default_config.update({
-            "scan_interval": 0.5,
+            "scan_interval": 5.0,
         })
         self.config_description.update({
-            "scan_interval": "检测间隔（秒），默认 0.5；检测到棕色箱子后会按 Space 开启。",
+            "scan_interval": "检测间隔（秒），默认 5；检测到棕色箱子后会按 Space 开启。",
         })
-        self.trigger_interval = 0.5
+        self.trigger_interval = 5.0
         self._last_logged_state = None
 
     def should_trigger(self):
-        self.trigger_interval = self._cfg_number("scan_interval", 0.5, 0.2, 10.0)
+        self.trigger_interval = self._cfg_number("scan_interval", 5.0, 0.5, 60.0)
         return super().should_trigger()
 
     def run(self):
         rgb = self.grab_rgb()
         state, info = self.detect_state(rgb)
+        # 写共享状态：存仓/合成任务在开宝箱开着时直接读它，不再各自抓帧检测
+        self.publish_chest_state(state)
         if state != self._last_logged_state:
             self._last_logged_state = state
             if state == td.STATE_CHEST:
@@ -41,10 +43,10 @@ class AutoChestTask(BaseTBHTask, TriggerTask):
                 self.log_info("宝箱区为空")
 
         if state == td.STATE_FULL:
-            self.info_set("宝箱状态", "棕色箱子 INVEN FULL（满仓）")
+            self.set_status("宝箱状态", "棕色箱子 INVEN FULL（满仓）")
             return False
         if state == td.STATE_CHEST:
-            self.info_set("宝箱状态", "棕色箱子 -> Space")
+            self.set_status("宝箱状态", "棕色箱子 -> Space")
             with self.foreground_session() as fg:
                 if not fg:
                     self.log_warning("开箱：拉不到 TBH 前台，本轮跳过")
@@ -52,7 +54,7 @@ class AutoChestTask(BaseTBHTask, TriggerTask):
                 self.tap_space()
             return True
         if state == td.STATE_IGNORE:
-            self.info_set("宝箱状态", f"忽略：{(info or {}).get('kind', '')}")
+            self.set_status("宝箱状态", f"忽略：{(info or {}).get('kind', '')}")
         else:
-            self.info_set("宝箱状态", "无")
+            self.set_status("宝箱状态", "无")
         return False
