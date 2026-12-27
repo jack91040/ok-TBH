@@ -96,6 +96,34 @@ class TestChestDetect(unittest.TestCase):
         self.assertEqual(state, td.STATE_IGNORE)
         self.assertEqual(info["kind"], "blue_full")
 
+    def _high_map_frame(self):
+        """把高等级地图的两张宝箱卡片贴到红底整屏帧的宝箱 ROI 里。"""
+        cards = load_rgb("chest_high_cards.png")
+        frame = np.zeros((td.REF_H, td.REF_W, 3), dtype=np.uint8)
+        frame[:, :] = cards[0, 0]  # 取样红底
+        x = (td.REF_W - cards.shape[1]) // 2
+        y = td.ROI[1] + (td.ROI[3] - td.ROI[1] - cards.shape[0]) // 2
+        frame[y:y + cards.shape[0], x:x + cards.shape[1]] = cards
+        return frame
+
+    def test_high_map_card_chests(self):
+        state, info = td.detect_chest(self._high_map_frame(), self.find_full)
+        self.assertEqual(state, td.STATE_CHEST)
+        self.assertEqual(info["kind"], "card")
+        self.assertEqual(info["cards"], 2)
+
+    def test_scaled_high_map_card_chests(self):
+        small = cv2.resize(self._high_map_frame(), (970, 892), interpolation=cv2.INTER_AREA)
+        state, info = td.detect_chest(small, self.find_full)
+        self.assertEqual(state, td.STATE_CHEST)
+        self.assertEqual(info["cards"], 2)
+
+    def test_red_background_alone_is_empty(self):
+        frame = np.zeros((td.REF_H, td.REF_W, 3), dtype=np.uint8)
+        frame[:, :] = (136, 22, 32)
+        state, _info = td.detect_chest(frame, self.find_full)
+        self.assertEqual(state, td.STATE_EMPTY)
+
 
 class TestCubeDetect(unittest.TestCase):
     @classmethod

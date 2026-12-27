@@ -26,6 +26,19 @@ FULL_FEATURE = "inven_full"   # ok_templates 里标注的 FULL 特征名
 FULL_SCORE_MIN = 0.75
 FULL_BLUE_RATIO = 0.10
 
+# ---------- 白卡片宝箱（高等级地图的两种新样式） ----------
+# 宝箱掉在地上都是白色圆角卡片：上半是图标、下半是圆点。不同地图背景色不同
+# （普通图偏黑、高级图是亮红地形），所以不能靠"亮像素连通域"直接抠，
+# 要用白色像素定位卡片本身，再按卡片内的图标区分。
+CARD_WHITE_MIN = 170          # min(R,G,B) > 170 视为白色卡片像素
+CARD_AREA_MIN = 1300          # 参考分辨率下白色连通域最小像素数
+CARD_W_MIN, CARD_H_MIN = 55, 35
+CARD_W_MAX, CARD_H_MAX = 260, 180
+CARD_FILL_MIN, CARD_FILL_MAX = 0.50, 0.92
+CARD_ASPECT_MIN, CARD_ASPECT_MAX = 1.15, 2.00
+CARD_ICON_MIN = 500           # 参考分辨率下卡片内非白图标像素下限
+CARD_DARK_MIN = 200           # 参考分辨率下卡片内暗色描边像素下限
+
 # ---------- 菜单 / 仓库 / 魔方（参考坐标，点击前经 scale_point 换算） ----------
 MENU_PANEL_BOX = (700, 330, 1270, 1340)
 DEPOT_PANEL_BOX = (0, 500, 640, 1350)
@@ -139,6 +152,87 @@ def scan_full(rgb, find_full, shape):
     return True, info
 
 
+def scan_chest_card(rgb):
+    """在宝箱 ROI 内按白色卡片定位宝箱。
+
+    普通图（深色背景）和高级图（亮红背景）掉的宝箱都是白色圆角卡片，
+    图标不同但卡片尺寸、形状一致。返回 (state, info) 或 None：
+    - STATE_CHEST：卡片内有有效图标（kind=brown 为旧棕色箱，kind=card 为新样式）
+    - STATE_IGNORE：卡片内蓝色像素占主导（保留旧逻辑的蓝箱忽略）
+    """
+    if rgb is None:
+        return None
+    shape = rgb.shape
+    sx, sy = scale_factors(shape)
+    ar = max(sx * sy, 1e-6)
+    x0, y0, x1, y1 = scale_box(shape, ROI)
+    reg = rgb[y0:y1, x0:x1]
+    if reg.size == 0:
+        return None
+    reg16 = reg.astype(np.int16)
+    white_mask = (reg16.min(axis=2) > CARD_WHITE_MIN).astype(np.uint8)
+    num, labels, stats, _ = cv2.connectedComponentsWithStats(white_mask, connectivity=8)
+    w_min = max(1, int(round(CARD_W_MIN * sx)))
+    h_min = max(1, int(round(CARD_H_MIN * sy)))
+    w_max = max(1, int(round(CARD_W_MAX * sx)))
+    h_max = max(1, int(round(CARD_H_MAX * sy)))
+    area_min = max(1, int(round(CARD_AREA_MIN * ar)))
+    icon_min = max(1, int(round(CARD_ICON_MIN * ar)))
+    dark_min = max(1, int(round(CARD_DARK_MIN * ar)))
+    brown_min = max(1, int(round(BROWN_MIN * ar)))
+    blue_min = max(1, int(round(BLUE_MIN * ar)))
+    cards = []
+    blue_ignore = None
+    for i in range(1, num):
+        x, y, w, h, area = [int(v) for v in stats[i]]
+        if area < area_min or w < w_min or h < h_min or w > w_max or h > h_max:
+            continue
+        fill = area / float(w * h)
+        if fill < CARD_FILL_MIN or fill > CARD_FILL_MAX:
+            continue
+        aspect = w / float(h)
+        if aspect < CARD_ASPECT_MIN or aspect > CARD_ASPECT_MAX:
+            continue
+        sub = reg16[y:y + h, x:x + w]
+        comp = labels[y:y + h, x:x + w] == i
+        non_comp = ~comp
+        icon = int((non_comp & (sub.min(axis=2) <= CARD_WHITE_MIN)).sum())
+        dark = int((non_comp & (sub.max(axis=2) <= 100)).sum())
+        if icon < icon_min or dark < dark_min:
+            continue
+        bright = sub.max(axis=2) > BRIGHT_THR
+        white, brown, blue = block_features(sub, bright)
+        n = max(1, int(bright.sum()))
+        white_ratio = white / float(n)
+        brown_ratio = brown / float(n)
+        info = {
+            "x": x0 + x, "y": y0 + y, "w": w, "h": h,
+            "area": area, "fill": round(fill, 3),
+            "white": white, "brown": brown, "blue": blue,
+            "white_ratio": round(white_ratio, 3),
+            "brown_ratio": round(brown_ratio, 3),
+            "icon": icon,
+        }
+        if blue >= blue_min:
+            if blue_ignore is None:
+                info["kind"] = "blue"
+                blue_ignore = info
+            continue
+        if (white_ratio >= WHITE_RATIO_MIN and brown >= brown_min
+                and brown_ratio <= BROWN_RATIO_MAX):
+            info["kind"] = "brown"
+        else:
+            info["kind"] = "card"
+        cards.append(info)
+    if cards:
+        info = dict(cards[0])
+        info["cards"] = len(cards)
+        return STATE_CHEST, info
+    if blue_ignore is not None:
+        return STATE_IGNORE, blue_ignore
+    return None
+
+
 def detect_chest(rgb, find_full=None):
     """返回 (state, info)。state: empty / chest / full / ignore。"""
     if rgb is None:
@@ -152,6 +246,10 @@ def detect_chest(rgb, find_full=None):
         if full_info.get("kind") == "brown_full":
             return STATE_FULL, full_info
         return STATE_IGNORE, full_info
+
+    card = scan_chest_card(rgb)
+    if card is not None:
+        return card
 
     x0, y0, x1, y1 = scale_box(shape, ROI)
     reg = rgb[y0:y1, x0:x1].astype(np.int16)
