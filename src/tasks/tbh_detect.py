@@ -22,6 +22,7 @@ WHITE_RATIO_MIN = 0.55
 BROWN_RATIO_MAX = 0.35
 BROWN_MIN = 800
 BLUE_MIN = 1800
+FULL_FEATURE = "inven_full"   # ok_templates 里标注的 FULL 特征名
 FULL_SCORE_MIN = 0.75
 FULL_BLUE_RATIO = 0.10
 
@@ -105,36 +106,30 @@ def block_features(reg, mask):
     return white, brown, blue
 
 
-def scan_full(rgb, tmpl_bgr, shape):
-    """在宝箱 ROI 内扫 FULL 模板。tmpl_bgr 为参考分辨率下的 BGR 模板。
+def scan_full(rgb, find_full, shape):
+    """在宝箱 ROI 内找 FULL 特征。
+
+    find_full(rgb, roi_box) 由调用方注入（任务层走 ok-script 的 FeatureSet /
+    find_feature，特征 `inven_full` 由 ok_templates 标注导出到 assets/templates），
+    返回 (x, y, w, h, score) 或 None。
     返回 (is_full, info)；info['kind'] 为 brown_full / blue_full。"""
-    if tmpl_bgr is None:
+    if find_full is None:
         return False, None
     x0, y0, x1, y1 = scale_box(shape, ROI)
-    th, tw = tmpl_bgr.shape[:2]
-    sx, sy = scale_factors(shape)
-    if abs(sx - 1.0) > 1e-3 or abs(sy - 1.0) > 1e-3:
-        nw, nh = max(1, int(round(tw * sx))), max(1, int(round(th * sy)))
-        tmpl = cv2.resize(tmpl_bgr, (nw, nh))
-        th, tw = tmpl.shape[:2]
-    else:
-        tmpl = tmpl_bgr
-    roi = rgb[y0:y1, x0:x1]
-    if roi.shape[0] < th or roi.shape[1] < tw:
+    hit = find_full(rgb, (x0, y0, x1, y1))
+    if not hit:
         return False, None
-    roi_bgr = cv2.cvtColor(roi, cv2.COLOR_RGB2BGR)
-    res = cv2.matchTemplate(roi_bgr, tmpl, cv2.TM_CCOEFF_NORMED)
-    _min_v, max_v, _min_l, max_l = cv2.minMaxLoc(res)
-    if max_v < FULL_SCORE_MIN:
+    bx, by, tw, th, score = hit
+    bx, by, tw, th = int(bx), int(by), int(tw), int(th)
+    if tw <= 0 or th <= 0:
         return False, None
-    bx, by = x0 + int(max_l[0]), y0 + int(max_l[1])
     reg = rgb[by:by + th, bx:bx + tw].astype(np.int16)
     if reg.size == 0:
         return False, None
     R, G, B = reg[:, :, 0], reg[:, :, 1], reg[:, :, 2]
     blue = int(((B - R > 30) & (B > 120)).sum())
     info = {
-        "x": bx, "y": by, "w": tw, "h": th, "score": round(float(max_v), 3),
+        "x": bx, "y": by, "w": tw, "h": th, "score": round(float(score), 3),
         "blue_ratio": round(blue / float(th * tw), 3),
     }
     if info["blue_ratio"] >= FULL_BLUE_RATIO:
@@ -144,7 +139,7 @@ def scan_full(rgb, tmpl_bgr, shape):
     return True, info
 
 
-def detect_chest(rgb, tmpl_bgr=None):
+def detect_chest(rgb, find_full=None):
     """返回 (state, info)。state: empty / chest / full / ignore。"""
     if rgb is None:
         return STATE_EMPTY, None
@@ -152,7 +147,7 @@ def detect_chest(rgb, tmpl_bgr=None):
     sx, sy = scale_factors(shape)
     ar = max(sx * sy, 1e-6)  # 像素计数阈值随面积缩放
 
-    is_full, full_info = scan_full(rgb, tmpl_bgr, shape)
+    is_full, full_info = scan_full(rgb, find_full, shape)
     if is_full:
         if full_info.get("kind") == "brown_full":
             return STATE_FULL, full_info

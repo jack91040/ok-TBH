@@ -2,7 +2,6 @@
 """TBH 任务共用能力：截图取帧、检测、前台切换、存仓流程、合成流程。"""
 import contextlib
 import ctypes
-import os
 import time
 from ctypes import wintypes
 
@@ -14,10 +13,6 @@ from src.tasks import tbh_detect as td
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-FULL_TMPL_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "assets", "full2.png")
-)
 
 
 class BaseTBHTask(BaseTask):
@@ -36,7 +31,6 @@ class BaseTBHTask(BaseTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._full_tmpl = None
 
     def set_status(self, key, value):
         """仅当状态值变化时才写入 info 并打日志，避免每轮检测都刷 info_set。"""
@@ -59,10 +53,29 @@ class BaseTBHTask(BaseTask):
         return True
 
     # ---------- 截图 / 检测 ----------
-    def _template(self):
-        if self._full_tmpl is None and os.path.exists(FULL_TMPL_PATH):
-            self._full_tmpl = cv2.imread(FULL_TMPL_PATH)  # BGR
-        return self._full_tmpl
+    def _find_full(self, rgb, roi_box):
+        """在宝箱 ROI 内用 ok-script 的 FeatureSet 匹配 `inven_full` 特征。
+
+        特征来自 ok_templates 的整屏标注（coco_annotations.json），由 generate_templates
+        导出到 assets/templates；x/y/width/height 传整帧比例，ROI 坐标由 tbh_detect 换算。
+        """
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        h, w = bgr.shape[:2]
+        x0, y0, x1, y1 = roi_box
+        boxes = self.find_feature(
+            td.FULL_FEATURE,
+            frame=bgr,
+            x=x0 / float(w),
+            y=y0 / float(h),
+            width=(x1 - x0) / float(w),
+            height=(y1 - y0) / float(h),
+            threshold=td.FULL_SCORE_MIN,
+            limit=1,
+        )
+        if not boxes:
+            return None
+        box = boxes[0]
+        return box.x, box.y, box.width, box.height, box.confidence
 
     def grab_rgb(self, refresh=True):
         """抓一帧并转成 RGB ndarray；失败返回 None。"""
@@ -86,7 +99,7 @@ class BaseTBHTask(BaseTask):
     def detect_state(self, rgb=None, refresh=False):
         if rgb is None:
             rgb = self.grab_rgb(refresh=refresh)
-        return td.detect_chest(rgb, self._template())
+        return td.detect_chest(rgb, self._find_full)
 
     def publish_chest_state(self, state):
         """记录最近一次宝箱区检测结果，供其它任务读取（不抓帧）。"""

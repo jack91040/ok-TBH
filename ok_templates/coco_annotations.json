@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "id": 1,
+      "file_name": "battle_inven_full.png",
+      "width": 1940,
+      "height": 1784
+    }
+  ],
+  "annotations": [
+    {
+      "id": 1,
+      "image_id": 1,
+      "category_id": 1,
+      "bbox": [
+        956.0,
+        1444.0,
+        128.0,
+        92.0
+      ],
+      "area": 11776.0,
+      "iscrowd": 0
+    }
+  ],
+  "categories": [
+    {
+      "id": 1,
+      "name": "inven_full",
+      "supercategory": ""
+    }
+  ]
+}

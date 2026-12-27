@@ -6,6 +6,7 @@ import unittest
 
 import cv2
 import numpy as np
+from ok.feature.FeatureSet import FeatureSet
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if ROOT not in sys.path:
@@ -14,6 +15,7 @@ if ROOT not in sys.path:
 from src.tasks import tbh_detect as td  # noqa: E402
 
 IMG_DIR = os.path.join(os.path.dirname(__file__), "images")
+FULL_SOURCE = os.path.join(ROOT, "ok_templates", "battle_inven_full.png")
 
 
 def load_rgb(name):
@@ -23,22 +25,76 @@ def load_rgb(name):
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
 
 
+def make_find_full(feature_set):
+    """与 BaseTBHTask._find_full 同逻辑：在宝箱 ROI 内按特征名匹配 inven_full。"""
+
+    def find_full(rgb, roi_box):
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+        h, w = bgr.shape[:2]
+        x0, y0, x1, y1 = roi_box
+        boxes = feature_set.find_feature(
+            bgr,
+            td.FULL_FEATURE,
+            x=x0 / float(w),
+            y=y0 / float(h),
+            width=(x1 - x0) / float(w),
+            height=(y1 - y0) / float(h),
+            threshold=td.FULL_SCORE_MIN,
+            limit=1,
+        )
+        if not boxes:
+            return None
+        box = boxes[0]
+        return box.x, box.y, box.width, box.height, box.confidence
+
+    return find_full
+
+
 class TestChestDetect(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmpl = cv2.imread(os.path.join(ROOT, "assets", "full2.png"))
+        feature_set = FeatureSet(
+            False,
+            os.path.join(ROOT, "ok_templates", "coco_annotations.json"),
+            0.002,
+            0.002,
+            default_threshold=0.8,
+            template_folder=os.path.join(ROOT, "assets", "templates"),
+        )
+        cls.find_full = staticmethod(make_find_full(feature_set))
         cls.chest = load_rgb("chest_brown.png")
+        cls.full_bgr = cv2.imread(FULL_SOURCE)
 
     def test_brown_chest(self):
-        state, info = td.detect_chest(self.chest, self.tmpl)
+        state, info = td.detect_chest(self.chest, self.find_full)
         self.assertEqual(state, td.STATE_CHEST)
         self.assertEqual(info["kind"], "brown")
         self.assertGreaterEqual(info["brown"], 800)
 
     def test_scaled_frame_detects_chest(self):
         small = cv2.resize(self.chest, (970, 892))
-        state, info = td.detect_chest(small, self.tmpl)
+        state, info = td.detect_chest(small, self.find_full)
         self.assertEqual(state, td.STATE_CHEST)
+
+    def test_inven_full(self):
+        state, info = td.detect_chest(cv2.cvtColor(self.full_bgr, cv2.COLOR_BGR2RGB), self.find_full)
+        self.assertEqual(state, td.STATE_FULL)
+        self.assertEqual(info["kind"], "brown_full")
+        self.assertEqual((info["x"], info["y"], info["w"], info["h"]), (956, 1444, 128, 92))
+
+    def test_scaled_frame_detects_inven_full(self):
+        small = cv2.cvtColor(cv2.resize(self.full_bgr, (970, 892)), cv2.COLOR_BGR2RGB)
+        state, info = td.detect_chest(small, self.find_full)
+        self.assertEqual(state, td.STATE_FULL)
+        self.assertEqual(info["kind"], "brown_full")
+
+    def test_blue_full_ignored(self):
+        # 抹掉棕色 FULL，只留左侧蓝色框 FULL（828,1444）→ 判为 ignore
+        img = self.full_bgr.copy()
+        img[1444:1536, 956:1084] = 0
+        state, info = td.detect_chest(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), self.find_full)
+        self.assertEqual(state, td.STATE_IGNORE)
+        self.assertEqual(info["kind"], "blue_full")
 
 
 class TestCubeDetect(unittest.TestCase):
