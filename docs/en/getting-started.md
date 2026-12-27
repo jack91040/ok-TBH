@@ -9,11 +9,6 @@ git clone https://github.com/jack91040/ok-TBH.git
 cd ok-TBH
 ```
 
-Choose either initialization path:
-
-- **Use an AI coding tool (recommended):** In Codex, enter `Use $initialize-tbh-auto to initialize this repository.` With another tool, ask it to read `.agents/skills/initialize-tbh-auto/SKILL.md` first. The initializer gathers the game, runtime targets, repositories, icons, and first-task requirements before editing files.
-- **Initialize manually:** Continue with this page and the linked guides.
-
 ## 2. Install Python 3.12 and Project Dependencies
 
 Install [Python 3.12.10](https://www.python.org/downloads/release/python-31210/), then run:
@@ -25,45 +20,48 @@ $PypiIndex = "https://pypi.org/simple/"
 python -m pip install --index-url $PypiIndex --upgrade pip
 ```
 
-Install the Qt desktop UI dependencies (ok-script `3.0.0b3`):
+Install the Qt desktop UI dependencies (ok-script `3.0.27b7`):
 
 ```powershell
 python -m pip install --index-url $PypiIndex --no-deps --upgrade -r requirements.txt
-python main_debug.py
 ```
-
-ok-script 3 removed the web frontend. The old web launchers, `web` extra, and
-`requirements-web.txt` remain compatibility aliases for the desktop app.
 
 The lock files provide reproducible installations and are recommended for daily
 development. To resolve the latest compatible dependencies directly from
-`pyproject.toml`, use the applicable command instead:
+`pyproject.toml`, use:
 
 ```powershell
 python -m pip install --index-url $PypiIndex ".[qt]"
 ```
 
-Run only the command for your target. The official PyPI index endpoint for pip is
-`https://pypi.org/simple/`, not the website root `https://pypi.org/`. Using the
-website root can report `No matching distribution found` even when the package
-exists.
+The official PyPI index endpoint for pip is `https://pypi.org/simple/`, not the
+website root `https://pypi.org/`. Using the website root can report
+`No matching distribution found` even when the package exists.
 
 Administrator privileges are normally unnecessary. If the target game runs as administrator, launch the automation app at the same privilege level or capture and input may not work.
 
-## 3. Initialize the App
+## 3. Run
 
-1. Set the application identity, runtime targets, icons, and update repository in [App configuration](configuration.md).
-2. Create and register the first task with [Task development](tasks.md).
-3. Start Debug mode:
+Start the target game (`TaskBarHero.exe`), then run Debug mode:
 
 ```powershell
-python main_debug.py
+.\.venv\Scripts\python.exe main_debug.py
 ```
 
-4. Run tests:
+Enable the tasks you need (Auto Chest / Auto Stash / Auto Synth) in the GUI and press the start hotkey.
+
+## 4. Run Tests
+
+Offline detection tests (no game window needed):
 
 ```powershell
-python -m unittest tests.TestMain
+.\.venv\Scripts\python.exe -m unittest tests.test_tbh_detect
 ```
 
-5. After validation, configure the workflows and push a tag using [Packaging and release](release.md).
+You can also run `run_tests.ps1` to execute every test file under `tests/`.
+
+## Next Steps
+
+1. Review the app name, runtime target, icons, and update repositories in [App configuration](configuration.md).
+2. Learn how the three tasks are structured and extended in [Task development](tasks.md).
+3. After validation, push a tag as described in [Packaging and release](release.md).

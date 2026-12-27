@@ -30,7 +30,7 @@ The repository includes `.github/workflows/docs.yml`:
 3. Push to `master` or `main`, or run the `Docs` workflow manually.
 4. Open the deployment URL from the workflow or Pages settings.
 
-After creating a project from this template, update `site_name`, `site_description`, `repo_name`, `repo_url`, and `edit_uri` in `mkdocs.yml`.
+Site name, description, repository URLs, and edit links are maintained in `mkdocs.yml` via `site_name`, `site_description`, `repo_name`, `repo_url`, and `edit_uri`.
 
 ## Layout
 

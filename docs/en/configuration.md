@@ -2,47 +2,44 @@
 
 ## App Settings
 
-Review at least these settings in `src/config.py`:
+Key settings in `src/config.py`:
 
-- `gui_title`: application window title.
+- `gui_title`: application window title (`TBH Auto`).
 - `gui_icon`: GUI icon path.
-- `supported_resolution`: supported aspect ratio and minimum resolution.
+- `config_folder` / `screenshots_folder`: task configuration and screenshot folders.
 - `links`: project, support, and community links.
-- `onetime_tasks`, `trigger_tasks`: task registration lists.
+- `trigger_tasks`: background task registrations (Auto Chest / Auto Stash / Auto Synth).
+- `onetime_tasks`: empty in this project; the OCR-dependent `DiagnosisTask` is not registered.
+- `template_matching`: template matching settings; `template_folder` points to `assets/templates` (exported from the COCO annotations in `ok_templates/`).
 
-## Runtime Targets
+## Runtime Target
 
-Configure at least one of `windows`, `adb`, or `browser`. A project may support multiple target types.
-
-### Native Windows Game
-
-Configure these `windows` values:
-
-- `exe`: game executable filenames.
-- `hwnd_class`: optional window class for more accurate matching.
-- `interaction`: allowed input methods in priority order.
-- `capture_method`: allowed capture methods in priority order.
-- HDR and background-capture options.
-
-### Android Emulator or Device
-
-Add package names to `adb.packages`. MuMu can use native capture and input; other emulators and devices generally use ADB.
-
-### Browser Game
-
-Uncomment the `browser` example and set:
+This project only configures a native Windows window:
 
 ```python
-'browser': {
-    'url': 'https://example.com/game',
-    'nick': 'Browser',
-    'resolution': (1280, 720),
+'windows': {
+    'exe': ['TaskBarHero.exe'],
+    'hwnd_class': 'UnityWndClass',
+    'interaction': ['Pynput'],
+    'capture_method': ['WGC', 'BitBlt_RenderFull', 'BitBlt'],
+    'require_bg': True,
+    'check_hdr': False,
+    'force_no_hdr': False,
 },
 ```
 
-Browser targets also require `playwright`. Add it to each applicable profile in
-`pyproject.toml`, then recompile the corresponding `requirements.txt` or
-`requirements-web.txt` so local and GitHub build environments install it.
+Notes:
+
+- TBH is a transparent Unity window and background message clicks do not work; real mouse/keyboard input (`Pynput`) requires foreground focus, which `BaseTBHTask` handles.
+- The window is not 16:9 (measured 1940x1784), so `supported_resolution` is not set; detection coordinates are calibrated at a reference resolution and scaled to the actual frame size at runtime.
+- `start_timeout` controls the startup wait; `custom_tasks` stays enabled so custom task scripts can be created in the GUI.
+
+## Runtime Patches
+
+`src/patches.py` is applied by `apply_all()` at startup in `main.py` / `main_debug.py`:
+
+- Forces `keep_on_top=True` on the mouse input class so foreground switching is not covered.
+- Replaces the BitBlt capture implementation: `PrintWindow` draws into a compatible memory DC before copying the frame, preventing the transparent window from flashing black on every capture.
 
 ## Replace Icons
 
@@ -52,8 +49,5 @@ Replace `icons/icon.png` and `icons/icon.ico`. Keeping the filenames avoids extr
 
 Edit the app name, profile names, and `git_url` values in `pyappify.yml`:
 
-- Use a separate lightweight update repository for production.
-- The source repository can be used during early testing.
-- With a separate update repository, update the sync targets and secrets in `.github/workflows/build.yml`.
-
-After initialization, search for stale `tbh-auto`, `ok-oldking`, repository URLs, installer names, and community links inherited from the template.
+- Both Global and China profiles currently point `git_url` to the source repository `https://github.com/jack91040/ok-TBH.git`, with GitHub as the update source.
+- For production, use a separate lightweight update repository; when switching, update `git_url` in `pyappify.yml` and the sync targets and secrets in `.github/workflows/build.yml`.

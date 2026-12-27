@@ -2,64 +2,55 @@
 
 ## Release Files
 
-- `.github/workflows/build.yml`: watches `v*` tags, tests, syncs updates, packages, and creates a GitHub Release.
-- `pyappify.yml`: defines the app name, entry point, icon, Python version, and update repositories.
+- `.github/workflows/build.yml`: watches `v*` tags, runs tests, inlines ok-script, builds with PyAppify, verifies installers, and creates a GitHub Release.
+- `.github/workflows/docs.yml`: builds and deploys the MkDocs site to GitHub Pages.
+- `pyappify.yml`: defines the app name, entry point, icon, Python version, and update repositories (China / Global profiles).
 - `pyproject.toml`: defines the Qt and documentation dependency profiles; `web` is a desktop compatibility alias.
 - `requirements.txt`: compiled installation lock; `requirements-web.txt` includes the same lock for compatibility.
-- `deploy.txt`: lists files copied to a dedicated update repository.
-- `.github/workflows/mirrorchyan_*.yml`: optional MirrorChyan upload and release-note workflows.
+- `deploy.txt`: reserved sync list for a dedicated update repository (sync is currently disabled).
+- `test_http_setup.py`: verifies the setup, HTTP setup, and portable packages after build and launches the HTTP wrapper.
 
-## Adapt the Build Workflow
+## Build Workflow
 
-Before the first release, update `.github/workflows/build.yml`:
+Pushing a `v*` tag runs `build.yml`:
 
-- Replace the Git identity.
-- Replace source and update repository URLs.
-- Replace installer names and Release download links.
-- Configure required GitHub Actions secrets.
-- Remove unused CNB, file-hosting, or other template-specific content.
+1. Configure Git identity and check out the repository (including LFS).
+2. Install Python 3.12 and locked dependencies (`pip install --no-deps -r requirements.txt`).
+3. `python -m ok.update.inline_ok_requirements --tag <tag>` inlines ok-script into the source to speed up updates.
+4. Run every `tests/*.py` file.
+5. `ok-oldking/pyappify-action` packages the app with `package_update: true`, producing installers and the HTTP update manifest.
+6. `python test_http_setup.py pyappify_dist` verifies the installers and launches the HTTP wrapper.
+7. `softprops/action-gh-release` creates the Release and uploads `pyappify_dist/*`.
 
-## MirrorChyan
+## Release Artifacts
 
-### With MirrorChyan
+Each profile (Global / China) produces three files:
 
-Keep and update:
+- `tbh-auto-win32-<Profile>-setup-<version>.exe`: full installer with Python dependencies bundled.
+- `tbh-auto-win32-<Profile>-setup-<version>-http-update.exe`: HTTP installer that needs no Git or pip and updates from a GitHub ZIP.
+- `tbh-auto-win32-<Profile>-full-<tag>.zip`: portable archive; extract and run `tbh-auto.exe` or `tbh-auto.cmd`, and update with `tbh-auto-updater.cmd`.
 
-- `.github/workflows/mirrorchyan_uploading.yml`
-- `.github/workflows/mirrorchyan_release_note.yml`
-
-Replace `owner`, `repo`, `mirrorchyan_rid`, and installer filenames. Keep the dispatch step in `build.yml` and configure `MirrorChyanUploadToken`.
-
-This test project uploads two China artifacts under the `tbh-auto` RID. A successful upload does not change the website's download selection.
-
-| Purpose | Release file | OS | Architecture |
-| --- | --- | --- | --- |
-| HTTP installer | `tbh-auto-win32-China-setup-*-http-update.exe` | `win` | `x64` |
-| HTTP and portable updates | `tbh-auto-win32-China-full-*.zip` | empty | empty |
-
-For production, the [MirrorChyan FAQ](https://github.com/MirrorChyan/docs/blob/main/FAQ.md) calls for separate RIDs for ZIP and EXE files. Ask MirrorChyan to assign an installer RID and link it to the website. Configure that RID only for the setup upload. Keep the existing ZIP RID and leave both platform fields unset in the China update source in `pyappify.yml` so existing clients keep receiving ZIPs.
-
-China supports MirrorChyan and GitHub. Global uses GitHub. The original setup EXE keeps Git and pip. Builds without an HTTP installer only upload the ZIP.
-
-For a release that already has a ZIP, run `mirrorchyan_uploading.yml` with the release tag and select `setup` to upload only the installer.
-
-### Without MirrorChyan
-
-Delete both MirrorChyan workflow files and remove the `Trigger MirrorChyanUploading` step from `build.yml`.
+Both Global and China point `git_url` to the source repository and update from GitHub; CNB and MirrorChyan are not configured.
 
 ## Push a Version Tag
 
-Commit and push the initialized project, then create a tag matching `v*`:
+Commit and push your changes, then create a tag matching `v*`:
 
 ```bash
 git add .
-git commit -m "Initialize project"
+git commit -m "Release v0.1.0"
 git push origin HEAD
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-GitHub Actions runs the tests, packages the EXE, and creates a matching GitHub Release. Search `.github/workflows` once more for stale template repositories, names, or missing secrets before release.
+GitHub Actions runs the tests, packages the EXE, and creates a matching GitHub Release. Before releasing, confirm that **Settings → Actions → General** workflow permissions allow write access (`build.yml` declares `permissions: contents: write`).
+
+## Documentation Site
+
+Pushing `main` or manually running the `Docs` workflow builds the documentation and deploys it to GitHub Pages; first set **Settings → Pages → Source** to **GitHub Actions**.
+
+## Lock Files
 
 After changing dependencies, recompile the locks with the project virtual environment:
 

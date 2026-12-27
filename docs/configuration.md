@@ -2,47 +2,44 @@
 
 ## 应用设置
 
-在 `src/config.py` 中至少检查：
+`src/config.py` 中的主要配置：
 
-- `gui_title`：应用窗口名称。
+- `gui_title`：应用窗口名称（`TBH Auto`）。
 - `gui_icon`：GUI 图标路径。
-- `supported_resolution`：支持的画面比例和最低分辨率。
-- `links`：项目主页、反馈渠道和社区链接。
-- `onetime_tasks`、`trigger_tasks`：任务注册列表。
+- `config_folder` / `screenshots_folder`：任务配置与截图目录。
+- `links`：项目主页、反馈渠道等链接。
+- `trigger_tasks`：后台任务注册列表（自动开宝箱 / 自动存仓 / 自动合成）。
+- `onetime_tasks`：本项目为空，未注册依赖 OCR 的 `DiagnosisTask`。
+- `template_matching`：模板匹配设置，`template_folder` 指向 `assets/templates`（由 `ok_templates/` 的 COCO 标注导出）。
 
 ## 运行目标
 
-`windows`、`adb`、`browser` 必须至少配置一种，也可以同时配置多种。
-
-### Windows 原生游戏
-
-配置 `windows` 中的：
-
-- `exe`：游戏进程文件名列表。
-- `hwnd_class`：可选的窗口类名，用于提高窗口匹配准确度。
-- `interaction`：允许使用的输入方式及优先级。
-- `capture_method`：允许使用的截图方式及优先级。
-- HDR 和后台截图相关选项。
-
-### Android 模拟器或设备
-
-在 `adb.packages` 中填写游戏包名。MuMu 模拟器可使用原生截图和输入；其他模拟器或设备通常通过 ADB 工作。
-
-### 浏览器游戏
-
-取消 `browser` 示例配置的注释，并设置：
+本项目只配置 Windows 原生窗口：
 
 ```python
-'browser': {
-    'url': 'https://example.com/game',
-    'nick': 'Browser',
-    'resolution': (1280, 720),
+'windows': {
+    'exe': ['TaskBarHero.exe'],
+    'hwnd_class': 'UnityWndClass',
+    'interaction': ['Pynput'],
+    'capture_method': ['WGC', 'BitBlt_RenderFull', 'BitBlt'],
+    'require_bg': True,
+    'check_hdr': False,
+    'force_no_hdr': False,
 },
 ```
 
-浏览器目标还需要 `playwright`。将它加入 `pyproject.toml` 中需要浏览器目标的
-profile，然后重新编译对应的 `requirements.txt` 或 `requirements-web.txt`，
-确保本地环境和 GitHub 打包环境都会安装该依赖。
+说明：
+
+- TBH 是透明背景的 Unity 窗口，后台消息点击无效；真实鼠标和键盘（`Pynput`）需要先把窗口切到前台，`BaseTBHTask` 里有切前台逻辑。
+- 窗口不是 16:9（实测 1940x1784），所以没有设置 `supported_resolution`；检测坐标按参考分辨率标定，运行时按实际帧尺寸比例换算。
+- `start_timeout` 为启动等待超时；`custom_tasks` 保持开启，可在 GUI 中创建自定义任务脚本。
+
+## 运行补丁
+
+`src/patches.py` 在 `main.py` / `main_debug.py` 启动时由 `apply_all()` 应用：
+
+- 鼠标输入类强制 `keep_on_top=True`，避免切前台后被遮挡。
+- 替换 BitBlt 截图实现：`PrintWindow` 先画到兼容的内存 DC，再拷贝出帧，避免透明窗口在每次抓帧时瞬间黑底造成的画面频闪。
 
 ## 替换图标
 
@@ -52,8 +49,5 @@ profile，然后重新编译对应的 `requirements.txt` 或 `requirements-web.t
 
 修改 `pyappify.yml` 中应用名称、profile 名称和 `git_url`：
 
-- 正式发布建议使用独立的轻量更新仓库。
-- 前期测试可以直接使用源码仓库。
-- 使用独立更新仓库时，同步修改 `.github/workflows/build.yml` 中的同步目标和 Secrets。
-
-初始化后，搜索并替换模板遗留的 `tbh-auto`、`ok-oldking`、仓库 URL、安装包名称和社区链接。
+- 当前 Global / China 两个 profile 的 `git_url` 都指向源码仓库 `https://github.com/jack91040/ok-TBH.git`，更新源为 GitHub。
+- 正式发布建议使用独立的轻量更新仓库；切换时同步修改 `pyappify.yml` 的 `git_url` 与 `.github/workflows/build.yml` 中的同步目标和 Secrets。

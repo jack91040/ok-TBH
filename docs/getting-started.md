@@ -9,11 +9,6 @@ git clone https://github.com/jack91040/ok-TBH.git
 cd ok-TBH
 ```
 
-clone 完成后，可以选择以下任一方式初始化项目：
-
-- **使用 AI 编程工具（推荐）**：在 Codex 中输入 `使用 $initialize-tbh-auto 初始化这个仓库`。使用其他工具时，让它先阅读 `.agents/skills/initialize-tbh-auto/SKILL.md`。初始化助手会先询问游戏名、运行目标、仓库地址、图标和首个任务，再修改项目。
-- **手动初始化**：继续完成本文和后续页面中的步骤。
-
 ## 2. 安装 Python 3.12 和项目依赖
 
 安装 [Python 3.12.10](https://www.python.org/downloads/release/python-31210/)，然后在仓库目录中执行：
@@ -25,45 +20,46 @@ $PypiIndex = "https://pypi.org/simple/"
 python -m pip install --index-url $PypiIndex --upgrade pip
 ```
 
-安装 Qt 桌面界面的依赖（ok-script `3.0.0b3`）：
+安装 Qt 桌面界面的依赖（ok-script `3.0.27b7`）：
 
 ```powershell
 python -m pip install --index-url $PypiIndex --no-deps --upgrade -r requirements.txt
-python main_debug.py
 ```
 
-ok-script 3 已移除 Web 界面。原 Web 启动器、`web` extra 和
-`requirements-web.txt` 保留为桌面应用的兼容入口。
-
 锁定文件用于可重复安装，是日常开发的推荐方式。如果需要直接从
-`pyproject.toml` 解析最新的兼容依赖，可以分别使用：
+`pyproject.toml` 解析最新的兼容依赖，可以使用：
 
 ```powershell
 python -m pip install --index-url $PypiIndex ".[qt]"
 ```
 
-只需执行与目标对应的一条命令。官方 PyPI 的 pip 索引入口是
-`https://pypi.org/simple/`，而不是网站首页 `https://pypi.org/`；使用后者会导致
-`No matching distribution found`，即使该包实际存在。
+官方 PyPI 的 pip 索引入口是 `https://pypi.org/simple/`，而不是网站首页
+`https://pypi.org/`；使用后者会导致 `No matching distribution found`，即使该包实际存在。
 
 通常不需要管理员权限。如果目标游戏以管理员权限运行，自动化程序也需要以相同权限启动，否则截图或输入可能无法生效。
 
-## 3. 初始化应用
+## 3. 运行
 
-接下来完成以下工作：
-
-1. 按[应用配置](configuration.md)修改应用名称、运行目标、图标和更新仓库。
-2. 按[任务开发](tasks.md)创建并注册第一个任务。
-3. 启动 Debug 模式：
+目标游戏（`TaskBarHero.exe`）启动后，运行 Debug 模式：
 
 ```powershell
-python main_debug.py
+.\.venv\Scripts\python.exe main_debug.py
 ```
 
-4. 运行测试：
+在界面里开启需要的任务（自动开宝箱 / 自动存仓 / 自动合成），按运行热键启动。
+
+## 4. 运行测试
+
+离线检测测试（不依赖游戏窗口）：
 
 ```powershell
-python -m unittest tests.TestMain
+.\.venv\Scripts\python.exe -m unittest tests.test_tbh_detect
 ```
 
-5. 验证完成后，按[打包与发布](release.md)配置工作流并推送 tag。
+也可以执行 `run_tests.ps1` 跑完 `tests/` 下的全部测试文件。
+
+## 下一步
+
+1. 按[应用配置](configuration.md)查看应用名称、运行目标、图标和更新仓库。
+2. 按[任务开发](tasks.md)了解三个任务的结构与扩展方式。
+3. 验证完成后，按[打包与发布](release.md)推送 tag 触发构建。
