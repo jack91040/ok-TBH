@@ -25,6 +25,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m unittest tests.test_tbh_detect
 ```
 
-## Repo and remaining setup
+## Repo and docs
 
-Source repo: <https://github.com/jack91040/ok-TBH>. Pushing a `v*` tag builds all installers/portable ZIPs and creates the Release. Still pending (does not block a first release): CNB repo (then point China `git_url` in `pyappify.yml` to CNB and uncomment Sync Repositories in `build.yml`), a separate `ok-TBH-update` repo, Secrets `CNB_TOKEN` / `OK_GH` / `MirrorChyanUploadToken`, and the real MirrorChyan rid (placeholder `tbh-auto`). Mirror uploads are skipped automatically while `MirrorChyanUploadToken` is unset.
+Source repo: <https://github.com/jack91040/ok-TBH>. Pushing a `v*` tag runs tests, inlines ok-script, builds installers with PyAppify, verifies them, and creates the Release. Each profile produces a setup installer, an HTTP setup installer (http-update), and a portable full ZIP. Global and China both update from the source repo on GitHub; CNB and MirrorChyan are not configured.
+
+Developer entry points: `AGENTS.md` and `.agents/skills/ok-script-develop/SKILL.md`.

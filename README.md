@@ -35,15 +35,16 @@ python -m venv .venv
 ## 启动 / 打包 / 更新
 
 - `main.py` 是启动入口，GUI 用 Qt；`pyappify.yml` 定义安装包与 Global/China 两个分发配置。
-- `.github/workflows/build.yml` 监听 `v*` tag：跑测试 → 打 EXE → 发 Release → 触发 Mirror酱上传。
-- Global 直接从源码仓库 `jack91040/ok-TBH` 更新；China 目前也先指源码仓库，更新源保留 Mirror酱 → GitHub（CNB 建好后把 `git_url` 换成 CNB 地址）。
-- Mirror酱 workflow 已保留。
+- `.github/workflows/build.yml` 监听 `v*` tag：跑测试 → 内联 ok-script → 用 PyAppify 打 EXE → 校验安装包 → 发 Release。
+- 每个 profile 产出发装版（setup）、HTTP 安装版（http-update）和免安装便携包（full zip）三类文件。
+- Global 与 China 都从源码仓库 `jack91040/ok-TBH` 更新，更新源为 GitHub；未接入 CNB 与 Mirror酱。
 
-## 仓库与待补
+## 仓库与文档
 
 - 源码仓库：<https://github.com/jack91040/ok-TBH>（`pyappify.yml`、`build.yml`、`src/config.py` 的链接都已指向这里）。
 - 发版：推 `v*` tag 即可，Actions 会跑测试、打包并创建 Release。
-- 仍待补（不影响先发版）：CNB 仓库（建好后把 `pyappify.yml` China 的 `git_url` 换成 CNB 地址，并取消 `build.yml` 里 Sync Repositories 的注释）、独立更新仓库（`ok-TBH-update`）、Secrets `CNB_TOKEN` / `OK_GH` / `MirrorChyanUploadToken`、Mirror酱真实 rid（当前占位 `tbh-auto`）。未配置 `MirrorChyanUploadToken` 时 Mirror 上传步骤会自动跳过。
+- 文档站：<https://jack91040.github.io/ok-TBH/>（需在仓库 Settings → Pages 将 Source 设为 GitHub Actions）。
+- 开发入口：`AGENTS.md` 与 `.agents/skills/ok-script-develop/SKILL.md`。
 
 ## 致谢
 

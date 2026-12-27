@@ -29,9 +29,9 @@ try:
     import original_entry
     from ok.ui.qt.about.MirrorChyan import setup_mirrorchyan
     info = setup_mirrorchyan(original_entry.config, pyappify)
-    expected = ["mirrorchyan", "github"] if pyappify.app_profile == "China" else ["github"]
+    expected = ["github"]
     assert pyappify.get_update_sources()["sources"] == expected
-    assert bool(info) == (pyappify.app_profile == "China")
+    assert not info
     result = [pyappify.app_version, pyappify.app_profile]
 except BaseException:
     result = traceback.format_exc()
@@ -82,11 +82,7 @@ def verify(dist, profile):
         meta = json.loads(manifest)
         assert meta["version"] == index["version"] and meta["profile"] == profile
         sources = meta["update"]["sources"]
-        assert sources[-1]["type"] == "github"
-        if profile == "China":
-            assert sources[0] == {"type": "mirrorchyan", "rid": NAME}
-        else:
-            assert len(sources) == 1
+        assert len(sources) == 1 and sources[0]["type"] == "github"
         for path, record in meta["files"].items():
             assert hashlib.sha256((app / path).read_bytes()).hexdigest() == record["sha256"], path
         assert (root / (NAME + ".exe")).read_bytes() == (app / "pyappify-launcher.exe").read_bytes()

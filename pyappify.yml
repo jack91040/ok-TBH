@@ -3,7 +3,6 @@ uac: true
 icon: "icons/icon.png"
 profiles:
   - name: "China"
-    # TODO: CNB 仓库建好后换成 https://cnb.cool/<CNB用户名>/ok-TBH.git；当前先指向 GitHub 源码仓库
     git_url: "https://github.com/jack91040/ok-TBH.git"
     admin: true
     main_script: "main.py"
@@ -12,14 +11,10 @@ profiles:
     pip_args: "--no-deps"
     use_pythonw: true
     show_add_defender: true
-    update: # update packages (package_update in build.yml): MirrorChyan first, needs the user's CDK to download
+    update: # update packages from GitHub releases
       sources:
-        - type: mirrorchyan
-          rid: "tbh-auto"
-          # Omit os and arch for ZIP updates. win/x64 serves the setup EXE.
         - type: github
           repo: "jack91040/ok-TBH"
-    # PYTHONPATH: "your/default/path" # Optional, will be "" if missing
 
   - name: "Global"
     git_url: "https://github.com/jack91040/ok-TBH.git"
