@@ -6,6 +6,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build:
 
@@ -99,21 +102,14 @@ jobs:
         with:
           draft: false
           body: |
-            ###  更新日志 ${{ steps.sync.outputs.start_tag }} -> ${{ steps.sync.outputs.end_tag }}:
-              ${{ steps.sync.outputs.changes_with_asterisk }}          
             ### 下载包说明
-              * [China HTTP 安装包](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}-http-update.exe) 使用 Mirror酱或 GitHub ZIP 更新，无需 Git 和 pip。
-              * [Global HTTP installer](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}-http-update.exe) uses GitHub ZIP updates without Git or pip.
-              * [tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe) 完整安装包, 更新使用阿里云+腾讯CNB.
-              * [tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe) full package with dependencies, using GitHub and PyPi as update source
-              * tbh-auto-win32-China/Global-full-${{ github.ref_name }}.zip 便携包 / portable archive
+              * [tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}.exe) 完整安装包（自带 Python 依赖，推荐）
+              * [tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}-http-update.exe](https://github.com/jack91040/ok-TBH/releases/download/${{ github.ref_name }}/tbh-auto-win32-Global-setup-${{ env.APP_VERSION }}-http-update.exe) HTTP 安装包，无需 Git 和 pip，使用 GitHub ZIP 更新
+              * tbh-auto-win32-Global-full-${{ github.ref_name }}.zip 便携包 / portable archive
                 * 解压后运行 tbh-auto.exe 或 tbh-auto.cmd，运行 tbh-auto-updater.cmd 增量更新。旧版升级后先运行一次 tbh-auto.cmd 即可添加 EXE。
                 * Extract the ZIP and run tbh-auto.exe or tbh-auto.cmd. Use tbh-auto-updater.cmd to update. After upgrading a CMD-only copy, run tbh-auto.cmd once to add the EXE.
                 * 修复受管理的文件 / Verify and repair managed files with `tbh-auto-updater.cmd --repair`.
-                * Mirror酱 CD-KEY `tbh-auto-updater.cmd --cdk <CD-KEY>`
-            ### 如果无法下载或下载慢, 可以使用其他下载源
-              * [Mirror酱下载渠道](https://mirrorchyan.com/zh/projects?rid=tbh-auto&source=tbh-auto-release), 国内网页直链, 下载需要购买CD-KEY, 已有Mirror酱CD-KEY可免费下载
-              * [夸克网盘](https://pan.quark.cn/s/a1052cec4d13), 免费, 但需要注册并下载夸克网盘客户端
+              * China 版安装包（tbh-auto-win32-China-setup-${{ env.APP_VERSION }}.exe / -http-update.exe）结构与 Global 相同，暂未配置国内更新源。
           files: pyappify_dist/*
 
       - name: Trigger MirrorChyanUploading
