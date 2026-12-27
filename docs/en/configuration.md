@@ -31,7 +31,8 @@ This project only configures a native Windows window:
 Notes:
 
 - TBH is a transparent Unity window and background message clicks do not work; real mouse/keyboard input (`Pynput`) requires foreground focus, which `BaseTBHTask` handles.
-- The window is not 16:9 (measured 1940x1784), so `supported_resolution` is not set; detection coordinates are calibrated at a reference resolution and scaled to the actual frame size at runtime.
+- The window is not 16:9 (1940x1784 at 2x zoom), so `supported_resolution` is not set; detection coordinates are calibrated at the 1940x1784 reference resolution and scaled to the actual frame size at runtime.
+- The game's in-game "Settings → Graphics → Window Zoom" has five levels (1x / 1.25x / 1.5x / 2x / 3x), producing 970x892 / 1212x1115 / 1455x1338 / 1940x1784 / 2910x2676 windows; detection and click coordinates scale proportionally across all five. In some zoom × system DPI combinations the game shifts the whole rendered view horizontally inside the window; `tbh_detect.layout_offset` measures that shift from the bottom combat strip's left edge, and both detection regions and click points compensate for it (clicks outside the frame are skipped).
 - `start_timeout` controls the startup wait; `custom_tasks` stays enabled so custom task scripts can be created in the GUI.
 
 ## Runtime Patches

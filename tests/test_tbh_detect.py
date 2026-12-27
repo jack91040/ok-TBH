@@ -196,5 +196,154 @@ class TestDepotDetect(unittest.TestCase):
         self.assertEqual(td.depot_page_filled_cells(small), 3)
 
 
+def shift_frame(img, dx, dy=0):
+    """把画面内容整体平移 (dx, dy)，空出来的区域填黑（模拟游戏布局偏移）。"""
+    h, w = img.shape[:2]
+    out = np.zeros_like(img)
+    src_x0, dst_x0 = max(0, -dx), max(0, dx)
+    src_y0, dst_y0 = max(0, -dy), max(0, dy)
+    cw, ch = w - abs(dx), h - abs(dy)
+    if cw > 0 and ch > 0:
+        out[dst_y0:dst_y0 + ch, dst_x0:dst_x0 + cw] = img[src_y0:src_y0 + ch, src_x0:src_x0 + cw]
+    return out
+
+
+# 游戏「窗口缩放」五档实测窗口尺寸（参考分辨率 1940x1784 是 2x）
+ZOOM_SIZES = (
+    (970, 892, "1x"),
+    (1212, 1115, "1.25x"),
+    (1455, 1338, "1.5x"),
+    (1940, 1784, "2x"),
+    (2910, 2676, "3x"),
+)
+
+
+def resize_for_zoom(img, w, h):
+    interp = cv2.INTER_AREA if w < img.shape[1] else cv2.INTER_LINEAR
+    return cv2.resize(img, (w, h), interpolation=interp)
+
+
+class TestZoomScale(unittest.TestCase):
+    """窗口缩放五档：所有检测函数按帧尺寸比例换算后结果一致。"""
+
+    @classmethod
+    def setUpClass(cls):
+        feature_set = FeatureSet(
+            False,
+            os.path.join(ROOT, "ok_templates", "coco_annotations.json"),
+            0.002,
+            0.002,
+            default_threshold=0.8,
+            template_folder=os.path.join(ROOT, "assets", "templates"),
+        )
+        cls.find_full = staticmethod(make_find_full(feature_set))
+        cls.full = cv2.cvtColor(cv2.imread(FULL_SOURCE), cv2.COLOR_BGR2RGB)
+        cls.p1 = load_rgb("depot_page1.png")
+        cls.cube = load_rgb("cube_filled.png")
+        cls.material = load_rgb("depot_material.png")
+
+    def test_chest_full_all_zooms(self):
+        for w, h, name in ZOOM_SIZES:
+            frame = resize_for_zoom(self.full, w, h)
+            self.assertEqual(td.layout_offset(frame), (0, 0), name)
+            state, info = td.detect_chest(frame, self.find_full)
+            self.assertEqual(state, td.STATE_FULL, name)
+            self.assertEqual(info["kind"], "brown_full", name)
+
+    def test_depot_all_zooms(self):
+        for w, h, name in ZOOM_SIZES:
+            frame = resize_for_zoom(self.p1, w, h)
+            self.assertEqual(td.layout_offset(frame), (0, 0), name)
+            self.assertEqual(td.depot_normal_pages(frame), 5, name)
+            self.assertEqual(td.depot_selected_page(frame), 1, name)
+            self.assertEqual(td.depot_page_filled_cells(frame), 3, name)
+
+    def test_cube_all_zooms(self):
+        for w, h, name in ZOOM_SIZES:
+            frame = resize_for_zoom(self.cube, w, h)
+            self.assertEqual(td.cube_filled_cells(frame), 9, name)
+            self.assertTrue(td.cube_merge_ready(frame), name)
+            self.assertTrue(td.cube_on(frame), name)
+
+    def test_panels_all_zooms(self):
+        for w, h, name in ZOOM_SIZES:
+            depot = resize_for_zoom(self.p1, w, h)
+            self.assertTrue(td.menu_on(depot), name)
+            self.assertTrue(td.depot_on(depot), name)
+            self.assertFalse(td.cube_on(depot), name)
+            self.assertTrue(td.depot_material_selected(resize_for_zoom(self.material, w, h)), name)
+
+    def test_menu_button_centers_at_all_zooms(self):
+        ref = load_rgb("cube_filled.png")
+        for w, h, name in ZOOM_SIZES:
+            frame = resize_for_zoom(ref, w, h)
+            for label, point in (("depot", td.MENU_DEPOT_BTN), ("cube", td.MENU_CUBE_BTN)):
+                px, py = td.frame_point(frame, *point)
+                patch = frame[py - 5:py + 6, px - 5:px + 6]
+                self.assertGreaterEqual(int(patch.max()), 150, f"{name} {label} 中心 ({px},{py}) 未落在按钮亮区")
+
+
+class TestLayoutOffset(unittest.TestCase):
+    """游戏在部分缩放/DPI 组合下会把世界 UI 层整体平移：坐标换算要跟着偏移走。"""
+
+    @classmethod
+    def setUpClass(cls):
+        feature_set = FeatureSet(
+            False,
+            os.path.join(ROOT, "ok_templates", "coco_annotations.json"),
+            0.002,
+            0.002,
+            default_threshold=0.8,
+            template_folder=os.path.join(ROOT, "assets", "templates"),
+        )
+        cls.find_full = staticmethod(make_find_full(feature_set))
+        cls.full = cv2.cvtColor(cv2.imread(FULL_SOURCE), cv2.COLOR_BGR2RGB)
+        cls.p1 = load_rgb("depot_page1.png")
+
+    def test_normal_frames_have_no_offset(self):
+        self.assertEqual(td.layout_offset(self.full), (0, 0))
+        self.assertEqual(td.layout_offset(self.p1), (0, 0))
+
+    def test_left_shifted_chest_still_detected(self):
+        # 实测 3x + 150% DPI 时世界 UI 层左移 191 参考像素：FULL 会掉出纯比例 ROI
+        shifted = shift_frame(self.full, -190)
+        self.assertEqual(td.layout_offset(shifted), (-190, 0))
+        state, info = td.detect_chest(shifted, self.find_full)
+        self.assertEqual(state, td.STATE_FULL)
+        self.assertEqual(info["x"], 956 - 190)
+
+    def test_right_shifted_depot_still_detected(self):
+        shifted = shift_frame(self.p1, 190)
+        self.assertEqual(td.layout_offset(shifted), (190, 0))
+        self.assertEqual(td.depot_normal_pages(shifted), 5)
+        self.assertEqual(td.depot_selected_page(shifted), 1)
+        self.assertEqual(td.depot_page_filled_cells(shifted), 3)
+        self.assertTrue(td.menu_on(shifted))
+        self.assertTrue(td.depot_on(shifted))
+        self.assertFalse(td.cube_on(shifted))
+
+    def test_offset_at_3x(self):
+        big = resize_for_zoom(self.full, 2910, 2676)
+        shifted = shift_frame(big, -286)
+        ox, oy = td.layout_offset(shifted)
+        self.assertEqual(oy, 0)
+        self.assertAlmostEqual(ox, -286, delta=2)
+        state, info = td.detect_chest(shifted, self.find_full)
+        self.assertEqual(state, td.STATE_FULL)
+
+    def test_frame_point_applies_offset(self):
+        self.assertEqual(td.frame_point(self.full, 705, 1290), (705, 1290))
+        shifted = shift_frame(self.full, 190)
+        self.assertEqual(td.frame_point(shifted, 705, 1290), (705 + 190, 1290))
+        small = resize_for_zoom(self.full, 970, 892)
+        self.assertEqual(td.frame_point(small, 705, 1290), (352, 645))
+
+    def test_measurement_failure_falls_back_to_zero(self):
+        # 纯色红底帧没有条带，宽度校验不过 → 回退 0 偏移
+        frame = np.zeros((td.REF_H, td.REF_W, 3), dtype=np.uint8)
+        frame[:, :] = (136, 22, 32)
+        self.assertEqual(td.layout_offset(frame), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

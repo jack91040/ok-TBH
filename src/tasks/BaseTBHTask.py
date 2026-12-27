@@ -248,9 +248,26 @@ class BaseTBHTask(BaseTask):
             raw = self._raw_hwnd()
             return bool(raw and user32.GetForegroundWindow() == raw)
 
-    def click_ref(self, x, y, after_sleep=0.0, down_time=0.05):
-        """按参考坐标点击（内部换算到当前帧像素）。需在前台会话内调用。"""
-        px, py = td.scale_point(self._shape(), x, y)
+    def click_ref(self, x, y, after_sleep=0.0, down_time=0.05, frame=None):
+        """按参考坐标点击（内部换算到当前帧像素）。需在前台会话内调用。
+
+        换算带窗口缩放与布局偏移（见 tbh_detect.frame_point）；目标若落在当前帧外
+        （缩放后游戏把界面挪出了窗口）直接跳过并告警，避免点到别的按钮。
+        """
+        if frame is None:
+            try:
+                frame = self.frame
+            except Exception:
+                frame = None
+        if frame is not None:
+            arr = np.asarray(frame)
+            px, py = td.frame_point(arr, x, y)
+            h, w = arr.shape[:2]
+            if px < 0 or py < 0 or px >= w or py >= h:
+                self.log_warning(f"click_ref({x},{y}) 换算后 ({px},{py}) 在画面 {w}x{h} 之外，跳过本次点击")
+                return False
+        else:
+            px, py = td.scale_point(self._shape(), x, y)
         try:
             return bool(self.click(px, py, down_time=down_time, after_sleep=after_sleep))
         except Exception as e:
